@@ -123,6 +123,21 @@
   </section>
 
   <section class="card full">
+    <h2>Already sent list import</h2>
+    <p class="hint">Local <span class="tag">mailer.db</span>-la irundha emails-ah import pannunga. Import pannadha list-ah <b>Export sent list</b> panni save pannunga. Import repeat panna duplicate aagaadhu.</p>
+    <div class="row" style="align-items:end">
+      <div class="field">
+        <label for="sentFile">Sent list CSV</label>
+        <input type="file" id="sentFile" accept=".csv">
+      </div>
+      <div class="field">
+        <button type="button" id="importBtn">Import</button>
+        <button type="button" id="exportBtn" class="ghost">Export sent list</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card full">
     <h2>Send format</h2>
     <label class="mbox">
       <input type="radio" name="mode" value="split" checked>
@@ -342,6 +357,22 @@
     if (!confirm("Indha template-ah delete pannalama?")) return;
     await fetch("/templates/" + tplSelect.value, { method: "DELETE" });
     await refreshTemplates();
+  });
+
+  document.getElementById("importBtn").addEventListener("click", async () => {
+    const file = document.getElementById("sentFile").files[0];
+    if (!file) { alert("CSV file select pannunga."); return; }
+    const fd = new FormData();
+    fd.append("sent_csv", file);
+    const res = await fetch("/import-sent", { method: "POST", body: fd });
+    if (res.status === 401) { location.href = "/login"; return; }
+    const data = await res.json();
+    if (!res.ok) { alert(data.error); return; }
+    alert("Import aagiduchu: " + data.added + " new emails (file-la " + data.rows_in_file + " rows).");
+  });
+
+  document.getElementById("exportBtn").addEventListener("click", () => {
+    location.href = "/export-sent";
   });
 
   applyMode();
