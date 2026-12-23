@@ -5,7 +5,9 @@ import html as htmllib
 import io
 import json
 import os
+import hashlib
 import re
+import secrets
 import smtplib
 import sqlite3
 import threading
@@ -24,7 +26,14 @@ from flask import Flask, Response, jsonify, redirect, render_template, request, 
 load_dotenv()
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "dev-only-change-me")
+_secret = os.environ.get("SECRET_KEY", "").strip()
+if not _secret:
+    print("WARNING: SECRET_KEY set pannala. Random key use aagum (restart-la login reset aagum).")
+    _secret = secrets.token_hex(32)
+app.secret_key = _secret
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = os.environ.get("BASE_URL", "").startswith("https://")
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 MB CSV limit
 
 APP_USERNAME = os.environ.get("APP_USERNAME", "admin")
@@ -252,6 +261,11 @@ def to_plain(text):
     return re.sub(r"~~(.+?)~~", r"\1", s, flags=re.S)
 
 
+def click_link(token, url):
+    sig = hmac.new(app.secret_key.encode(), f"{token}|{url}".encode(), hashlib.sha256).hexdigest()[:32]
+    return f"{BASE_URL}/c/{token}?u={quote(url, safe='')}&s={sig}"
+
+
 def build_message(sender, to, subject, text, token):
     msg = EmailMessage()
     msg["From"] = sender
@@ -263,7 +277,7 @@ def build_message(sender, to, subject, text, token):
     # Plain-text version (links go through click tracker when tracking is on)
     if TRACKING_ON:
         plain_out = URL_RE.sub(
-            lambda m: f"{BASE_URL}/c/{token}?u={quote(m.group(0), safe='')}", plain
+            lambda m: click_link(token, m.group(0)), plain
         )
     else:
         plain_out = plain
@@ -274,7 +288,7 @@ def build_message(sender, to, subject, text, token):
     for m in URL_RE.finditer(text):
         parts.append(fmt(text[pos:m.start()]))
         url = m.group(0)
-        href = f"{BASE_URL}/c/{token}?u={quote(url, safe='')}" if TRACKING_ON else url
+        href = click_link(token, url) if TRACKING_ON else url
         parts.append(f'<a href="{htmllib.escape(href, quote=True)}">{htmllib.escape(url)}</a>')
         pos = m.end()
     parts.append(fmt(text[pos:]))
@@ -437,6 +451,36 @@ def login_required(f):
     return wrapper
 
 
+_login_failures = []
+
+
+def too_many_failures():
+    cutoff = time.time() - 900  # 15 minutes
+    _login_failures[:] = [t for t in _login_failures if t > cutoff]
+    return len(_login_failures) >= 5
+
+
+# 5) security headers + block cross-site POSTs
+@app.after_request
+def security_headers(resp):
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    resp.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; frame-ancestors 'none'; form-action 'self'"
+    )
+    return resp
+
+
+@app.before_request
+def block_cross_site_posts():
+    if request.method == "POST":
+        origin = request.headers.get("Origin")
+        if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+            return jsonify(error="Cross-site request blocked."), 403
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     error = None
@@ -445,10 +489,15 @@ def login():
         p = request.form.get("password", "")
         ok_user = hmac.compare_digest(u.encode(), APP_USERNAME.encode())
         ok_pass = bool(APP_PASSWORD) and hmac.compare_digest(p.encode(), APP_PASSWORD.encode())
-        if ok_user and ok_pass:
+        if too_many_failures():
+            error = "Romba thadava wrong password. 15 minute kazhichu try pannunga."
+        elif ok_user and ok_pass:
             session["auth"] = True
+            _login_failures.clear()
             return redirect(url_for("index"))
-        error = "Username or password thappu."
+        else:
+            _login_failures.append(time.time())
+            error = "Username or password thappu."
     return render_template("login.html", error=error)
 
 
@@ -468,6 +517,10 @@ def track_open(token):
 @app.route("/c/<token>")
 def track_click(token):
     target = request.args.get("u", "")
+    sig = request.args.get("s", "")
+    expected = hmac.new(app.secret_key.encode(), f"{token}|{target}".encode(), hashlib.sha256).hexdigest()[:32]
+    if not hmac.compare_digest(sig, expected):
+        return "Invalid link", 400
     if not target.startswith(("http://", "https://")):
         return "Invalid link", 400
     if not bump(token, "clicks"):
