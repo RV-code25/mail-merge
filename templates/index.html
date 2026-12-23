@@ -67,6 +67,9 @@
   button.ghost:hover { background:#f2f6fa; }
   button.danger-btn { color:var(--danger); }
   .dimmed { opacity:0.5; }
+  .tpl-bar { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .tpl-bar select, .tpl-bar input { flex:1 1 130px; padding:7px 9px; border:1px solid var(--border); border-radius:6px; font:inherit; background:#fff; color:var(--text); }
+  .tpl-bar button { padding:7px 12px; font-size:13px; }
   .footer-note { font-size:12px; color:var(--muted); text-align:center; margin:18px 0 8px; }
 </style>
 </head>
@@ -155,6 +158,13 @@
     <div class="msg-grid">
       <div class="msg-panel">
         <h3>Left · With ORCID</h3>
+        <div class="tpl-bar">
+          <select id="aSelect" class="native-select"><option value="">— Saved —</option></select>
+          <input type="text" id="aName" placeholder="Template name">
+          <button type="button" class="ghost" id="aLoad">Load</button>
+          <button type="button" id="aSave">Save</button>
+          <button type="button" class="ghost danger-btn" id="aDelete">Delete</button>
+        </div>
         <div class="field">
           <label for="subject_a">Subject</label>
           <input type="text" id="subject_a" name="subject_a" placeholder="Hello {name}, ...">
@@ -166,6 +176,13 @@
       </div>
       <div class="msg-panel">
         <h3>Right · Without ORCID</h3>
+        <div class="tpl-bar">
+          <select id="bSelect" class="native-select"><option value="">— Saved —</option></select>
+          <input type="text" id="bName" placeholder="Template name">
+          <button type="button" class="ghost" id="bLoad">Load</button>
+          <button type="button" id="bSave">Save</button>
+          <button type="button" class="ghost danger-btn" id="bDelete">Delete</button>
+        </div>
         <div class="field">
           <label for="subject_b">Subject</label>
           <input type="text" id="subject_b" name="subject_b" placeholder="Hello {name}, ...">
@@ -326,6 +343,19 @@
       tplSelect.appendChild(o);
     });
     if (selectId) tplSelect.value = String(selectId);
+    panelSelects.forEach(s => {
+      s.innerHTML = "";
+      const blank = document.createElement("option");
+      blank.value = "";
+      blank.textContent = "— Saved —";
+      s.appendChild(blank);
+      list.forEach(t => {
+        const o = document.createElement("option");
+        o.value = t.id;
+        o.textContent = t.name;
+        s.appendChild(o);
+      });
+    });
   }
 
   document.getElementById("loadBtn").addEventListener("click", async () => {
@@ -370,6 +400,51 @@
     if (!res.ok) { alert(data.error); return; }
     alert("Import aagiduchu: " + data.added + " new emails (file-la " + data.rows_in_file + " rows).");
   });
+
+  const panelSelects = [];
+
+  function setupPanelTemplates(p, subjId, bodyId) {
+    const sel = document.getElementById(p + "Select");
+    const name = document.getElementById(p + "Name");
+    const subj = document.getElementById(subjId);
+    const body = document.getElementById(bodyId);
+    panelSelects.push(sel);
+
+    document.getElementById(p + "Load").addEventListener("click", async () => {
+      if (!sel.value) { alert("Template select pannunga."); return; }
+      const res = await fetch("/templates/" + sel.value);
+      if (!res.ok) { alert("Template load aagala."); return; }
+      const t = await res.json();
+      name.value = t.name;
+      subj.value = t.subject;
+      body.value = t.body;
+    });
+
+    document.getElementById(p + "Save").addEventListener("click", async () => {
+      const n = name.value.trim();
+      if (!n) { alert("Template name kudunga."); return; }
+      const fd = new FormData();
+      fd.append("name", n);
+      fd.append("subject_c", subj.value);
+      fd.append("body_c", body.value);
+      const res = await fetch("/templates", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error); return; }
+      await refreshTemplates();
+      sel.value = String(data.id);
+      alert("Template saved: " + data.name);
+    });
+
+    document.getElementById(p + "Delete").addEventListener("click", async () => {
+      if (!sel.value) { alert("Delete pannura template select pannunga."); return; }
+      if (!confirm("Indha template-ah delete pannalama?")) return;
+      await fetch("/templates/" + sel.value, { method: "DELETE" });
+      await refreshTemplates();
+    });
+  }
+
+  setupPanelTemplates("a", "subject_a", "body_a");
+  setupPanelTemplates("b", "subject_b", "body_b");
 
   document.getElementById("exportBtn").addEventListener("click", () => {
     location.href = "/export-sent";
