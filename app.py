@@ -627,6 +627,64 @@ def stop(job_id):
     return jsonify(ok=True)
 
 
+@app.route("/import-sent", methods=["POST"])
+@login_required
+def import_sent():
+    """Already sent list import: local mailer.db-la irundha emails-ah online-la duplicate-skip-kku add pannum."""
+    f = request.files.get("sent_csv")
+    if not f:
+        return jsonify(error="CSV file upload pannunga."), 400
+    try:
+        text = f.read().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return jsonify(error="CSV UTF-8 format-la irukkanum."), 400
+
+    rows = list(csv.reader(io.StringIO(text)))
+    if not rows:
+        return jsonify(error="CSV empty-a irukku."), 400
+    header = [h.strip().lower() for h in rows[0]]
+    if "email" not in header:
+        return jsonify(error="CSV-la 'email' column irukkanum."), 400
+    idx = header.index("email")
+
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    added = 0
+    conn = get_db()
+    for r in rows[1:]:
+        if len(r) <= idx:
+            continue
+        email = r[idx].strip().lower()
+        if "@" not in email:
+            continue
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO sent (email, sender, job_id, sent_at) VALUES (?, ?, ?, ?)",
+            (email, "imported", "import", now),
+        )
+        added += cur.rowcount
+    conn.commit()
+    conn.close()
+    return jsonify(added=added, rows_in_file=len(rows) - 1)
+
+
+@app.route("/export-sent")
+@login_required
+def export_sent():
+    """Ella sent emails-ah CSV-a download pannum. Adhai next time import panna duplicate varaadhu."""
+    conn = get_db()
+    rows = conn.execute("SELECT email, sender, sent_at FROM sent ORDER BY sent_at").fetchall()
+    conn.close()
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["email", "sender", "sent_at"])
+    for r in rows:
+        w.writerow([r["email"], r["sender"], r["sent_at"]])
+    return Response(
+        out.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=sent_emails.csv"},
+    )
+
+
 @app.route("/api-check")
 @login_required
 def api_check():
