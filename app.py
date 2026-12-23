@@ -91,6 +91,13 @@ def already_sent_emails():
     return {r["email"] for r in rows}
 
 
+def already_sent(email):
+    conn = get_db()
+    row = conn.execute("SELECT 1 FROM sent WHERE email = ?", (email.lower(),)).fetchone()
+    conn.close()
+    return row is not None
+
+
 def sent_today(sender):
     today = datetime.now().strftime("%Y-%m-%d")
     conn = get_db()
@@ -335,7 +342,7 @@ def resource_id_for(address):
 
 def send_via_api(sender, msg):
     body = {
-        "to": msg["To"],
+        "to": [msg["To"]],  # Mail API wants a list of addresses
         "subject": msg["Subject"],
         "text": msg.get_body(preferencelist=("plain",)).get_content(),
     }
@@ -348,7 +355,7 @@ def send_via_api(sender, msg):
 def run_job(job_id, boxes, rows, templates, delay, mode):
     job = jobs[job_id]
     # ORCID / No ORCID: already sent emails skip. Custom: always send (re-send allowed).
-    done_emails = already_sent_emails() if mode != "custom" else set()
+    seen_in_job = set()  # same email twice in one CSV -> sent only once
     idx = 0
 
     try:
@@ -358,7 +365,11 @@ def run_job(job_id, boxes, rows, templates, delay, mode):
                 break
 
             email = (row.get("email") or "").strip()
-            if not email or "@" not in email or email.lower() in done_emails:
+            if not email or "@" not in email or email.lower() in seen_in_job:
+                job["skipped"] += 1
+                continue
+            seen_in_job.add(email.lower())
+            if mode != "custom" and already_sent(email):
                 job["skipped"] += 1
                 continue
 
@@ -398,7 +409,6 @@ def run_job(job_id, boxes, rows, templates, delay, mode):
                 record_send_log(email, acc["user"], job_id, mode)
                 if TRACKING_ON:
                     add_tracking(token, email, acc["user"])
-                done_emails.add(email.lower())
                 job["sent"] += 1
                 job["log"].append(f"OK    {email}  [{group}]  (from {acc['user']})")
             except Exception as e:
@@ -583,6 +593,9 @@ def start():
     except ValueError:
         delay = 45
     delay = max(1, min(delay, 600))
+
+    if any(not j["finished"] for j in jobs.values()):
+        return jsonify(error="Oru send already running. Mudinja vara wait pannunga, illa Stop pannunga."), 409
 
     job_id = uuid.uuid4().hex
     jobs[job_id] = {
