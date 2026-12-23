@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Mail Merge Sender</title>
+<style>
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         background:#f4f6f9; font-family:"Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color:#1d2733; }
+  .card { background:#fff; border:1px solid #dde3ea; border-radius:12px; padding:28px 30px; width:340px;
+          box-shadow:0 2px 8px rgba(16,24,40,0.06); }
+  h1 { margin:0 0 4px; font-size:18px; color:#1f4e79; }
+  p.sub { margin:0 0 20px; font-size:13px; color:#6b7785; }
+  label { display:block; font-size:13px; font-weight:600; color:#6b7785; margin:12px 0 6px; }
+  input { width:100%; padding:10px 11px; border:1px solid #dde3ea; border-radius:6px; font:inherit; box-sizing:border-box; }
+  input:focus { outline:none; border-color:#1f4e79; box-shadow:0 0 0 3px rgba(31,78,121,0.12); }
+  button { width:100%; margin-top:20px; padding:11px; font:inherit; font-weight:600; color:#fff;
+           background:#1f4e79; border:0; border-radius:6px; cursor:pointer; }
+  button:hover { background:#163a5a; }
+  .error { margin-top:14px; font-size:13px; color:#b3261e; }
+</style>
+</head>
+<body>
+  <form class="card" method="post" action="/login">
+    <h1>Mail Merge Sender</h1>
+    <p class="sub">Sign in to continue</p>
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button type="submit">Sign in</button>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+  </form>
+</body>
+</html>

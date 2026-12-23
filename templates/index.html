@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mail Merge Sender</title>
+<style>
+  :root { --primary:#1f4e79; --primary-hover:#163a5a; --accent:#2e7d6b; --danger:#b3261e;
+          --bg:#f4f6f9; --border:#dde3ea; --text:#1d2733; --muted:#6b7785; --radius:10px; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI", system-ui, -apple-system, Roboto, sans-serif; background:var(--bg);
+         color:var(--text); font-size:15px; line-height:1.5; }
+  header { background:var(--primary); color:#fff; padding:18px 24px; display:flex; justify-content:space-between;
+           align-items:center; gap:12px; box-shadow:0 2px 6px rgba(0,0,0,0.12); }
+  header h1 { margin:0; font-size:20px; font-weight:600; }
+  header p { margin:4px 0 0; font-size:13px; opacity:0.85; }
+  header a { color:#fff; font-size:13px; opacity:0.9; }
+  main { max-width:1080px; margin:24px auto; padding:0 20px; display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  @media (max-width:860px) { main { grid-template-columns:1fr; } }
+  .card { background:#fff; border:1px solid var(--border); border-radius:var(--radius); padding:20px 22px;
+          box-shadow:0 1px 3px rgba(16,24,40,0.05); }
+  .card h2 { margin:0 0 14px; font-size:15px; font-weight:600; color:var(--primary); text-transform:uppercase; letter-spacing:0.04em; }
+  .full { grid-column:1 / -1; }
+  .field { margin-bottom:14px; }
+  label { display:block; font-size:13px; font-weight:600; color:var(--muted); margin-bottom:6px; }
+  input[type=text], input[type=number], input[type=file], textarea { width:100%; padding:9px 11px; border:1px solid var(--border);
+          border-radius:6px; font:inherit; background:#fff; color:var(--text); }
+  input:focus, textarea:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 3px rgba(31,78,121,0.12); }
+  textarea { min-height:170px; resize:vertical; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:560px) { .row { grid-template-columns:1fr; } }
+  .hint { font-size:12px; color:var(--muted); margin-top:6px; }
+  .danger-text { color:var(--danger); }
+  .tag { display:inline-block; font-size:12px; background:#eef3f8; color:var(--primary); padding:2px 8px; border-radius:999px; margin-right:4px; }
+  .mbox { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; margin-bottom:10px; }
+  .mbox input { width:18px; height:18px; }
+  .mbox .muted { margin-left:auto; font-size:12px; color:var(--muted); }
+  .actions { display:flex; gap:10px; justify-content:flex-end; margin-top:8px; }
+  button { font:inherit; font-weight:600; padding:10px 20px; border-radius:6px; border:1px solid transparent; cursor:pointer; }
+  #sendBtn { background:var(--primary); color:#fff; }
+  #sendBtn:hover { background:var(--primary-hover); }
+  #stopBtn { background:#fff; color:var(--danger); border-color:var(--border); }
+  #stopBtn:hover { border-color:var(--danger); background:#fdf3f2; }
+  button:disabled { opacity:0.5; cursor:not-allowed; }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:14px; }
+  .stat { border:1px solid var(--border); border-radius:8px; padding:10px; text-align:center; background:#fafbfc; }
+  .stat .num { font-size:20px; font-weight:700; }
+  .stat .lbl { font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted); }
+  .stat.ok .num { color:var(--accent); }
+  .stat.fail .num { color:var(--danger); }
+  .bar { height:8px; background:#e7ecf2; border-radius:999px; overflow:hidden; margin-bottom:8px; }
+  #bar { height:100%; width:0%; background:var(--accent); transition:width 0.4s ease; }
+  #pct { font-size:12px; color:var(--muted); margin-bottom:14px; }
+  .status-pill { display:inline-block; font-size:12px; font-weight:600; padding:3px 10px; border-radius:999px;
+                 background:#eef3f8; color:var(--primary); margin-bottom:12px; }
+  .status-pill.running { background:#e6f4f0; color:var(--accent); }
+  .status-pill.done { background:#eef6ee; color:#2d6a2d; }
+  #log { background:#f8fafc; border:1px solid var(--border); border-radius:8px; height:240px; overflow:auto; padding:10px 12px;
+         font-family:Consolas, "Courier New", monospace; font-size:12.5px; white-space:pre-wrap; color:#334155; }
+  .msg-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:860px) { .msg-grid { grid-template-columns:1fr; } }
+  .msg-panel { border:1px solid var(--border); border-radius:8px; padding:14px; background:#fafbfc; }
+  .msg-panel h3 { margin:0 0 12px; font-size:13px; color:var(--primary); text-transform:uppercase; letter-spacing:0.04em; }
+  .msg-panel textarea { min-height:200px; }
+  .native-select { width:100%; padding:9px 11px; border:1px solid var(--border); border-radius:6px; font:inherit; background:#fff; color:var(--text); }
+  button.ghost { background:#fff; color:var(--primary); border-color:var(--border); }
+  button.ghost:hover { background:#f2f6fa; }
+  button.danger-btn { color:var(--danger); }
+  .dimmed { opacity:0.5; }
+  .footer-note { font-size:12px; color:var(--muted); text-align:center; margin:18px 0 8px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Mail Merge Sender</h1>
+    <p>Daily cap per mailbox: {{ cap }}</p>
+  </div>
+  <a href="/logout">Logout</a>
+</header>
+
+<form id="form">
+<main>
+
+  <section class="card full">
+    <h2>Send from</h2>
+    {% for b in boxes %}
+    <label class="mbox">
+      <input type="checkbox" name="mailbox" value="{{ b.id }}" checked>
+      <span>{{ b.user }}</span>
+      <span class="muted">Sent today {{ b.sent_today }} / {{ cap }}</span>
+    </label>
+    {% endfor %}
+    {% if not boxes %}
+    <p class="hint danger-text">Mailbox configure pannala. Environment variables (MAILBOX1_USER, MAILBOX1_PASS) check pannunga.</p>
+    {% endif %}
+    <p class="hint">Rendu mailbox select pannaa, mails alternate-a anuppapadum.</p>
+  </section>
+
+  <section class="card full">
+    <h2>Tracking</h2>
+    {% if tracking_on %}
+    <div class="stats">
+      <div class="stat"><div class="num">{{ stats.sent }}</div><div class="lbl">Mails sent</div></div>
+      <div class="stat ok"><div class="num">{{ stats.unique_opens }}</div><div class="lbl">Unique opens</div></div>
+      <div class="stat ok"><div class="num">{{ stats.unique_clicks }}</div><div class="lbl">Unique clicks</div></div>
+      <div class="stat"><div class="num">{{ stats.total_clicks }}</div><div class="lbl">Total clicks</div></div>
+    </div>
+    <p class="hint">Open rate {{ stats.open_pct }}% · Click rate {{ stats.click_pct }}%. Open count approximate — chila email apps images auto-load pannum.</p>
+    {% else %}
+    <p class="hint danger-text">Tracking off. BASE_URL set pannaa mattum tracking work aagum (deployed URL venum).</p>
+    {% endif %}
+  </section>
+
+  <section class="card full">
+    <h2>Recipients</h2>
+    <div class="field">
+      <label for="csv">Contacts CSV</label>
+      <input type="file" id="csv" name="csv" accept=".csv" required>
+      <p class="hint">Header row mandatory. Columns: <span class="tag">name</span><span class="tag">email</span><span class="tag">orcid</span> (ORCID illatha rows-la orcid cell-ah empty-a vidunga)</p>
+    </div>
+  </section>
+
+  <section class="card full">
+    <h2>Send format</h2>
+    <label class="mbox">
+      <input type="radio" name="mode" value="split" checked>
+      <span><strong>ORCID / No ORCID</strong> — Left &amp; right messages, CSV orcid column-ai base panni</span>
+    </label>
+    <label class="mbox">
+      <input type="radio" name="mode" value="custom">
+      <span><strong>Custom Template</strong> — Ore message ellaa rows-kkum, placeholders use pannalaam</span>
+    </label>
+  </section>
+
+  <section class="card full" id="splitSection">
+    <h2>Message</h2>
+    <p class="hint">CSV-la <span class="tag">orcid</span> value irukka rows → <strong>Left</strong> message. Orcid empty rows → <strong>Right</strong> message.</p>
+    <div class="msg-grid">
+      <div class="msg-panel">
+        <h3>Left · With ORCID</h3>
+        <div class="field">
+          <label for="subject_a">Subject</label>
+          <input type="text" id="subject_a" name="subject_a" placeholder="Hello {name}, ...">
+        </div>
+        <div class="field">
+          <label for="body_a">Body</label>
+          <textarea id="body_a" name="body_a" placeholder="Dear {name}, your ORCID {orcid} ..."></textarea>
+        </div>
+      </div>
+      <div class="msg-panel">
+        <h3>Right · Without ORCID</h3>
+        <div class="field">
+          <label for="subject_b">Subject</label>
+          <input type="text" id="subject_b" name="subject_b" placeholder="Hello {name}, ...">
+        </div>
+        <div class="field">
+          <label for="body_b">Body</label>
+          <textarea id="body_b" name="body_b" placeholder="Dear {name}, ..."></textarea>
+        </div>
+      </div>
+    </div>
+    <p class="hint">Placeholders: <span class="tag">{name}</span><span class="tag">{email}</span><span class="tag">{orcid}</span> — CSV column names use pannalaam. Oru side-ah empty vittaa, andha group-la irukka rows skip aagum.<br>Formatting: <span class="tag">**bold**</span> <span class="tag">~~cross~~</span></p>
+</section>
+
+  <section class="card full" id="customSection">
+    <h2>Custom Template</h2>
+    <p class="hint">Placeholders: <span class="tag">{Article Title}</span><span class="tag">{DOI URL}</span><span class="tag">{ORCID}</span><span class="tag">{Author Name}</span> — CSV column header-oda same name use pannunga (case / space vishayam illa). Formatting: <span class="tag">**bold**</span> <span class="tag">~~cross~~</span></p>
+    <div class="row" style="margin-bottom:14px">
+      <div class="field">
+        <label for="tplSelect">Saved templates</label>
+        <select id="tplSelect" class="native-select"><option value="">— Select —</option></select>
+      </div>
+      <div class="field">
+        <label for="tplName">Template name (save-kku)</label>
+        <input type="text" id="tplName" placeholder="e.g. Article invitation">
+      </div>
+    </div>
+    <div class="field">
+      <label for="subject_c">Subject</label>
+      <input type="text" id="subject_c" name="subject_c" placeholder="Article: {Article Title}">
+    </div>
+    <div class="field">
+      <label for="body_c">Body</label>
+      <textarea id="body_c" name="body_c" placeholder="Dear {Author Name}, ..."></textarea>
+    </div>
+    <div class="actions">
+      <button type="button" id="loadBtn" class="ghost">Load</button>
+      <button type="button" id="saveBtn">Save template</button>
+      <button type="button" id="deleteBtn" class="ghost danger-btn">Delete</button>
+    </div>
+  </section>
+
+  <section class="card full">
+    <h2>Send</h2>
+    <div class="row">
+      <div class="field">
+        <label for="delay">Delay between emails (seconds)</label>
+        <input type="number" id="delay" name="delay" value="45" min="1" max="600" step="0.5">
+        <p class="hint">Recommended: 30–60 seconds · Same delay for ORCID and Custom formats</p>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" id="stopBtn" disabled>Stop</button>
+      <button type="submit" id="sendBtn">Start Sending</button>
+    </div>
+  </section>
+
+  <section class="card full">
+    <h2>Progress</h2>
+    <span id="statusPill" class="status-pill">Not started</span>
+    <div class="stats">
+      <div class="stat"><div class="num" id="sTotal">0</div><div class="lbl">Total</div></div>
+      <div class="stat ok"><div class="num" id="sSent">0</div><div class="lbl">Sent</div></div>
+      <div class="stat fail"><div class="num" id="sFailed">0</div><div class="lbl">Failed</div></div>
+      <div class="stat"><div class="num" id="sSkipped">0</div><div class="lbl">Skipped</div></div>
+    </div>
+    <div class="bar"><div id="bar"></div></div>
+    <div id="pct">0% complete</div>
+    <div id="log">Activity log will appear here.</div>
+  </section>
+
+</main>
+</form>
+
+<p class="footer-note">Keep this page open while sending. Already sent emails are never sent again.</p>
+
+<script>
+  let jobId = null;
+  let timer = null;
+  const form = document.getElementById("form");
+  const sendBtn = document.getElementById("sendBtn");
+  const stopBtn = document.getElementById("stopBtn");
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    sendBtn.disabled = true;
+    const res = await fetch("/start", { method: "POST", body: new FormData(form) });
+    if (res.status === 401) { location.href = "/login"; return; }
+    const data = await res.json();
+    if (!res.ok) { alert(data.error); sendBtn.disabled = false; return; }
+    jobId = data.job_id;
+    stopBtn.disabled = false;
+    setPill("Running", "running");
+    clearInterval(timer);
+    timer = setInterval(poll, 3000);
+    poll();
+  });
+
+  function setPill(text, cls) {
+    const p = document.getElementById("statusPill");
+    p.textContent = text;
+    p.className = "status-pill" + (cls ? " " + cls : "");
+  }
+
+  async function poll() {
+    if (!jobId) return;
+    const res = await fetch("/status/" + jobId);
+    if (res.status === 401) { location.href = "/login"; return; }
+    const s = await res.json();
+
+    document.getElementById("sTotal").textContent = s.total;
+    document.getElementById("sSent").textContent = s.sent;
+    document.getElementById("sFailed").textContent = s.failed;
+    document.getElementById("sSkipped").textContent = s.skipped;
+
+    const pct = s.total ? Math.round((s.done + s.skipped) / s.total * 100) : 0;
+    document.getElementById("bar").style.width = pct + "%";
+    document.getElementById("pct").textContent = pct + "% complete";
+
+    const log = document.getElementById("log");
+    log.textContent = s.log.join("\n");
+    log.scrollTop = log.scrollHeight;
+
+    if (s.finished) {
+      clearInterval(timer);
+      setPill("Completed", "done");
+      stopBtn.disabled = true;
+      sendBtn.disabled = false;
+    }
+  }
+
+  // ----- format selector: dim the section not in use (fields stay editable) -----
+  function applyMode() {
+    const mode = document.querySelector('input[name="mode"]:checked').value;
+    document.getElementById("splitSection").classList.toggle("dimmed", mode !== "split");
+    document.getElementById("customSection").classList.toggle("dimmed", mode !== "custom");
+  }
+  document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener("change", applyMode));
+
+  // ----- saved custom templates -----
+  const tplSelect = document.getElementById("tplSelect");
+  const tplName = document.getElementById("tplName");
+  const subjectC = document.getElementById("subject_c");
+  const bodyC = document.getElementById("body_c");
+
+  async function refreshTemplates(selectId) {
+    const res = await fetch("/templates");
+    if (res.status === 401) { location.href = "/login"; return; }
+    const list = await res.json();
+    tplSelect.innerHTML = "";
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = "— Select —";
+    tplSelect.appendChild(blank);
+    list.forEach(t => {
+      const o = document.createElement("option");
+      o.value = t.id;
+      o.textContent = t.name;
+      tplSelect.appendChild(o);
+    });
+    if (selectId) tplSelect.value = String(selectId);
+  }
+
+  document.getElementById("loadBtn").addEventListener("click", async () => {
+    if (!tplSelect.value) { alert("Load pannura template-ah select pannunga."); return; }
+    const res = await fetch("/templates/" + tplSelect.value);
+    if (!res.ok) { alert("Template load aagala."); return; }
+    const t = await res.json();
+    tplName.value = t.name;
+    subjectC.value = t.subject;
+    bodyC.value = t.body;
+  });
+
+  document.getElementById("saveBtn").addEventListener("click", async () => {
+    const name = tplName.value.trim();
+    if (!name) { alert("Template name kudunga."); return; }
+    const fd = new FormData();
+    fd.append("name", name);
+    fd.append("subject_c", subjectC.value);
+    fd.append("body_c", bodyC.value);
+    const res = await fetch("/templates", { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error); return; }
+    await refreshTemplates(data.id);
+    alert("Template saved: " + data.name);
+  });
+
+  document.getElementById("deleteBtn").addEventListener("click", async () => {
+    if (!tplSelect.value) { alert("Delete pannura template-ah select pannunga."); return; }
+    if (!confirm("Indha template-ah delete pannalama?")) return;
+    await fetch("/templates/" + tplSelect.value, { method: "DELETE" });
+    await refreshTemplates();
+  });
+
+  applyMode();
+  refreshTemplates();
+
+  stopBtn.addEventListener("click", () => {
+    if (jobId) {
+      fetch("/stop/" + jobId, { method: "POST" });
+      setPill("Stopping…", "");
+      stopBtn.disabled = true;
+    }
+  });
+</script>
+</body>
+</html>
